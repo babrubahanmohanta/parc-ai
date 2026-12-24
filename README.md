@@ -2,7 +2,7 @@
 
 Predicts whether a machine is at risk of failure from its operating conditions.
 
-**Live demo:** PASTE YOUR LINK HERE
+**Live demo:** https://parc-ai-tvdlpp94ssjrjyunnvn2av.streamlit.app
 
 ## Dataset
 UCI AI4I 2020 Predictive Maintenance (synthetic, 10,000 records, 3.39% failures)
