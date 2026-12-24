@@ -27,7 +27,7 @@ def fill(values):
 
 
 st.title("⚙️ PARC AI: Machine Health Check")
-st.info("1. Enter the readings (or pick an example).  "
+st.info("1. Type the readings (or pick an example).  "
         "2. Press **Check machine**.  3. Read the result.")
 
 a, b = st.columns(2)
@@ -40,16 +40,21 @@ names = {"L": "Low", "M": "Medium", "H": "High"}
 with left, st.container(border=True):
     st.selectbox("Product quality type", list(names), key="kind",
                  format_func=names.get)
-    st.slider("Room air temperature (°C)", 22.2, 31.3, step=0.1, key="air")
-    st.slider("Process temperature (°C)", 32.6, 40.6, step=0.1, key="process")
+    st.number_input("Room air temperature (°C): 22.2 to 31.3",
+                    22.2, 31.3, step=0.5, format="%.1f", key="air")
+    st.number_input("Process temperature (°C): 32.6 to 40.6",
+                    32.6, 40.6, step=0.5, format="%.1f", key="process")
 
 with right, st.container(border=True):
-    st.slider("Speed (rpm)", 1168, 2886, key="speed",
-              help="How many times the machine turns each minute")
-    st.slider("Torque (Nm)", 3.8, 76.6, step=0.1, key="torque",
-              help="Twisting force on the machine")
-    st.slider("Tool wear (minutes)", 0, 253, key="wear",
-              help="How long the tool has been used")
+    st.number_input("Speed (rpm): 1168 to 2886", 1168, 2886, step=50,
+                    key="speed",
+                    help="How many times the machine turns each minute")
+    st.number_input("Torque (Nm): 3.8 to 76.6", 3.8, 76.6, step=1.0,
+                    format="%.1f", key="torque",
+                    help="Twisting force on the machine")
+    st.number_input("Tool wear (minutes): 0 to 253", 0, 253, step=5,
+                    key="wear",
+                    help="How long the tool has been used")
 
 if st.button("Check machine", type="primary", width="stretch"):
     s = st.session_state
