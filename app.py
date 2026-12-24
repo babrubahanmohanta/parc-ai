@@ -2,28 +2,7 @@ import joblib
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="PARC AI | Machine Health", page_icon="⚙️", layout="wide")
-
-st.markdown("""
-<style>
-.block-container {max-width: 1100px; padding-top: 3rem;}
-.hero {background: linear-gradient(135deg, #0f2742, #1d5c8f); color: white;
-       padding: 2rem; border-radius: 16px; margin-bottom: 1.5rem;}
-.hero h1 {color: white; margin: 0; padding: 0; font-size: 2.2rem;}
-.hero p {margin: .5rem 0 0; opacity: .85;}
-.result {border-radius: 14px; padding: 1.5rem; margin-top: 1rem;
-         border: 1px solid; border-left-width: 8px;}
-.score {font-size: 3rem; font-weight: 700; line-height: 1.2;}
-.track {position: relative; height: 12px; border-radius: 6px;
-        background: rgba(128,128,128,.25); margin: 1rem 0 .5rem;}
-.fill {height: 100%; border-radius: 6px;}
-.mark {position: absolute; top: -4px; width: 3px; height: 20px; background: gray;}
-</style>
-<div class="hero">
-  <h1>⚙️ PARC AI</h1>
-  <p>Predictive maintenance: check a machine's failure risk from its readings.</p>
-</div>
-""", unsafe_allow_html=True)
+st.set_page_config(page_title="PARC AI", page_icon="⚙️", layout="wide")
 
 
 @st.cache_resource
@@ -34,52 +13,92 @@ def load():
 saved = load()
 model, threshold = saved["model"], saved["threshold"]
 
-predict_tab, about_tab = st.tabs(["Health check", "About the model"])
+NORMAL = {"kind": "M", "air": 26.9, "process": 36.9,
+          "speed": 1500, "torque": 40.0, "wear": 108}
+RISKY = {**NORMAL, "torque": 65.2, "wear": 222}
 
-with predict_tab:
-    left, right = st.columns(2, gap="large")
-    with left, st.container(border=True):
-        st.markdown("#### Machine and temperature")
-        kind = st.selectbox("Machine type", ["L", "M", "H"], index=1)
-        air = st.slider("Air temperature (K)", 295.3, 304.5, 300.0, 0.1)
-        process = st.slider("Process temperature (K)", 305.7, 313.8, 310.0, 0.1)
-    with right, st.container(border=True):
-        st.markdown("#### Operation")
-        speed = st.slider("Rotational speed (rpm)", 1168, 2886, 1500)
-        torque = st.slider("Torque (Nm)", 3.8, 76.6, 40.0, 0.1)
-        wear = st.slider("Tool wear (min)", 0, 253, 108)
+for key, value in NORMAL.items():
+    st.session_state.setdefault(key, value)
+st.session_state.setdefault("history", [])
 
-    if st.button("Analyse machine", type="primary", use_container_width=True):
-        data = pd.DataFrame([{
-            "Type": kind, "Air temperature": air, "Process temperature": process,
-            "Rotational speed": speed, "Torque": torque, "Tool wear": wear,
-        }])
-        score = float(model.predict_proba(data)[0][1])
-        if score >= threshold:
-            color, title = "#dc2626", "Elevated risk"
-            advice = "Arrange an engineering inspection."
-        else:
-            color, title = "#16a34a", "Below alert level"
-            advice = "Continue routine monitoring."
 
-        st.markdown(f"""
-<div class="result" style="border-color:{color}">
-  <h3 style="color:{color}">{title}</h3>
-  <div class="score">{score:.2f}</div>
-  <div>Risk score from 0 to 1. Alert level: {threshold:.2f}</div>
-  <div class="track">
-    <div class="fill" style="width:{score*100}%; background:{color}"></div>
-    <div class="mark" style="left:{threshold*100}%"></div>
-  </div>
-  <b>Recommended action:</b> {advice}
-</div>
-""", unsafe_allow_html=True)
+def fill(values):
+    st.session_state.update(values)
 
-with about_tab:
-    a, b, c = st.columns(3)
-    a.metric("Failures caught", "84%")
-    b.metric("Correct alerts", "50%")
-    c.metric("ROC AUC", "0.97")
-    st.write("Random Forest model trained on the UCI AI4I 2020 dataset "
-             "(10,000 synthetic records). Figures are from held-out test data.")
-    st.caption("Learning project. Not a certified safety system.")
+
+st.title("⚙️ PARC AI: Machine Health Check")
+st.info("1. Enter the readings (or pick an example).  "
+        "2. Press **Check machine**.  3. Read the result.")
+
+a, b = st.columns(2)
+a.button("Try a normal machine", on_click=fill, args=(NORMAL,), width="stretch")
+b.button("Try a risky machine", on_click=fill, args=(RISKY,), width="stretch")
+
+left, right = st.columns(2)
+names = {"L": "Low", "M": "Medium", "H": "High"}
+
+with left, st.container(border=True):
+    st.selectbox("Product quality type", list(names), key="kind",
+                 format_func=names.get)
+    st.slider("Room air temperature (°C)", 22.2, 31.3, step=0.1, key="air")
+    st.slider("Process temperature (°C)", 32.6, 40.6, step=0.1, key="process")
+
+with right, st.container(border=True):
+    st.slider("Speed (rpm)", 1168, 2886, key="speed",
+              help="How many times the machine turns each minute")
+    st.slider("Torque (Nm)", 3.8, 76.6, step=0.1, key="torque",
+              help="Twisting force on the machine")
+    st.slider("Tool wear (minutes)", 0, 253, key="wear",
+              help="How long the tool has been used")
+
+if st.button("Check machine", type="primary", width="stretch"):
+    s = st.session_state
+    data = pd.DataFrame([{
+        "Type": s.kind,
+        "Air temperature": s.air + 273.15,
+        "Process temperature": s.process + 273.15,
+        "Rotational speed": s.speed,
+        "Torque": s.torque,
+        "Tool wear": s.wear,
+    }])
+    score = float(model.predict_proba(data)[0][1])
+    risky = score >= threshold
+
+    if risky:
+        st.error("🔴 **Warning: this machine may fail.** Get it inspected.")
+    else:
+        st.success("🟢 **No alert.** Continue normal checks.")
+
+    st.metric("Risk score (0 to 1)", f"{score:.2f}",
+              help=f"A warning appears at {threshold:.2f} or higher")
+    st.progress(score)
+
+    signs = []
+    if s.torque >= 50:
+        signs.append("Torque is high")
+    if s.wear >= 144:
+        signs.append("The tool is heavily used")
+    if s.air >= 27.7:
+        signs.append("Air temperature is high")
+    if signs:
+        st.warning("Readings to look at: " + ", ".join(signs))
+        st.caption("Simple comparison with dataset averages, "
+                   "not the model's own reasoning.")
+
+    s.history.append({
+        "Quality": names[s.kind], "Air °C": s.air, "Process °C": s.process,
+        "Speed": s.speed, "Torque": s.torque, "Wear": s.wear,
+        "Score": round(score, 2), "Result": "Warning" if risky else "No alert",
+    })
+
+if st.session_state.history:
+    st.subheader("Your checks")
+    table = pd.DataFrame(st.session_state.history)
+    st.dataframe(table, hide_index=True)
+    st.download_button("Download results", table.to_csv(index=False),
+                       "machine_checks.csv", "text/csv")
+
+with st.expander("About this app"):
+    st.write("A learning project trained on synthetic data (UCI AI4I 2020). "
+             "In testing it caught 84% of failures, and half of its warnings "
+             "were false alarms. Do not use it for real safety decisions.")
